@@ -38,6 +38,27 @@ Optional für die spätere Datenbankanbindung:
 pip install mariadb
 
 
+3.1. Konfiguration einrichten
+
+Die Beispielkonfiguration kopieren:
+
+cp .env.example .env
+
+Anschließend die lokale .env-Datei bearbeiten:
+
+nano .env
+
+Dort werden die eigenen MQTT- und Kamera-
+Zugangsdaten sowie die entsprechenden Adressen
+eingetragen.
+
+WICHTIG:
+
+Die .env-Datei enthält vertrauliche Informationen
+und darf nicht ins öffentliche GitHub-Repository
+hochgeladen werden.
+
+
 4. Streamlit starten
 
 python -m streamlit run main.py
@@ -78,15 +99,21 @@ Raspberry Pi 4
 
 6. MQTT
 
-Broker:
+Broker-Adresse:
 
-192.168.50.10
+Wird über MQTT_BROKER in der lokalen .env-Datei
+konfiguriert.
 
 Port:
 
-1883
+Wird über MQTT_PORT konfiguriert.
+Standardwert: 1883
 
-Der MQTT-Broker läuft auf der Raspberry Pi.
+Anmeldedaten:
+
+MQTT_USER und MQTT_PASSWORD werden bei Bedarf
+über die lokale .env-Datei bereitgestellt.
+
 
 Aktuelle Sensor-Topics:
 
@@ -95,6 +122,7 @@ haus/sensor/feuchte01
 haus/sensor/luft01
 haus/sensor/regen01
 haus/sensor/abstand01
+
 
 Aktuelle LED-Steuerung:
 
@@ -140,23 +168,29 @@ sudo systemctl status mariadb
 
 ESP32-CAM
 
-IP-Adresse:
+Funktion:
 
-192.168.50.23
+- Livestream
+- Kameraüberwachung
 
-Zugangsdaten:
+Konfiguration:
 
-Benutzer:
-team
+Die Stream-Adresse wird über die Umgebungsvariable
+CAMERA_STREAM_URL in der lokalen .env-Datei
+bereitgestellt.
 
-Passwort:
-kamera1234
+Beispiel:
 
-Livestream:
+CAMERA_STREAM_URL=http://BENUTZER:PASSWORT@192.168.1.100:81/stream
 
-http://192.168.50.23:81/stream
+Hinweis:
 
-Die Kamera wird über die SmartHome-Anwendung angezeigt.
+Die Beispieladresse dient ausschließlich der
+Veranschaulichung.
+
+Individuelle Kamera-IP-Adressen und Zugangsdaten
+dürfen nicht im öffentlichen Repository hinterlegt
+werden.
 
 
 9. Aktueller Projektstatus
