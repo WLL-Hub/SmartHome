@@ -1,3 +1,4 @@
+import html
 import streamlit as st
 
 
@@ -17,17 +18,13 @@ def show_camera(camera_controller):
 
     with col1:
 
-        if st.button(
-            "Kamera aktivieren"
-        ):
+        if st.button("Kamera aktivieren"):
             camera_controller.activate()
             st.rerun()
 
     with col2:
 
-        if st.button(
-            "Kamera deaktivieren"
-        ):
+        if st.button("Kamera deaktivieren"):
             camera_controller.deactivate()
             st.rerun()
 
@@ -37,27 +34,32 @@ def show_camera(camera_controller):
 
     if status["active"]:
 
-        stream_url = (
-            camera_controller.get_stream()
-        )
+        stream_url = camera_controller.get_stream()
 
-        st.markdown(
-            f"""
-            <img
-                src="{stream_url}"
-                width="100%">
-            """,
-            unsafe_allow_html=True
-        )
+        if stream_url:
+            safe_url = html.escape(
+                stream_url,
+                quote=True
+            )
+
+            st.markdown(
+                f'<img src="{safe_url}" width="100%">',
+                unsafe_allow_html=True
+            )
+
+        else:
+            st.warning(
+                "Keine Kamera-Stream-URL konfiguriert. "
+                "Bitte CAMERA_STREAM_URL in der "
+                "lokalen .env-Datei eintragen."
+            )
 
     else:
-
         st.info(
             "Kamera derzeit deaktiviert."
         )
 
     if status["motion_detected"]:
-
         st.warning(
             "Annäherung erkannt!"
         )
