@@ -1,8 +1,7 @@
-class CameraHardware:
+from config import Config
 
-    CAMERA_STREAM_URL = (
-        "http://team:kamera1234@192.168.50.23:81/stream"
-    )
+
+class CameraHardware:
 
     def __init__(self):
         self.initialized = False
@@ -17,7 +16,7 @@ class CameraHardware:
         if not self.initialized:
             return None
 
-        return self.CAMERA_STREAM_URL
+        return Config.CAMERA_STREAM_URL or None
 
     def start_stream(self):
 
