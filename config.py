@@ -47,5 +47,10 @@ class Config:
     MQTT_TOPIC_COMMAND = "smarthome/leds/command"
     MQTT_TOPIC_STATUS = "smarthome/leds/status"
 
+    # Kamera-Konfiguration
+    CAMERA_STREAM_URL = os.getenv(
+        "CAMERA_STREAM_URL", ""
+    ).strip()
+
     # ESP32
     ESP32_CLIENT_ID = "smarthome_esp32"
