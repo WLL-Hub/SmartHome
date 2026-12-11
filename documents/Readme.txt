@@ -225,6 +225,10 @@ Bereits umgesetzt:
 
 ✅ Automatisierungen
 
+✅ MQTT-Sensorwerte werden direkt im Dashboard angezeigt
+
+✅ Abstandssensor (HC-SR04) über MQTT integriert
+
 Noch offen:
 
 🔶 Datenbankintegration
