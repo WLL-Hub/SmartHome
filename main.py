@@ -32,10 +32,11 @@ def initialize_system():
     if "system_initialized" in st.session_state:
         return
 
+    # MQTT-Verbindung initialisieren
     mqtt_client = SmartHomeMQTT()
-
     mqtt_client.connect()
 
+    # Hardware-Komponenten initialisieren
     sensor_reader = SensorReader(
         mqtt_client
     )
@@ -44,8 +45,12 @@ def initialize_system():
         mqtt_client
     )
 
-    camera_hardware = CameraHardware()
+    # Kamera erhält jetzt ebenfalls den MQTT-Client
+    camera_hardware = CameraHardware(
+        mqtt_client
+    )
 
+    # Services erstellen
     sensor_service = SensorService(
         sensor_reader
     )
@@ -67,6 +72,7 @@ def initialize_system():
         notification_service
     )
 
+    # Controller erstellen
     st.session_state.sensor_controller = (
         SensorController(
             sensor_service
@@ -95,10 +101,10 @@ def initialize_system():
         automation_service
     )
 
-    st.session_state.mqtt_client = (
-        mqtt_client
-    )
+    # MQTT-Client für die Sitzung speichern
+    st.session_state.mqtt_client = mqtt_client
 
+    # Initiale Sensorwerte übernehmen
     st.session_state.sensor_controller.update_sensors()
 
     st.session_state.system_initialized = True
