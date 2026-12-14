@@ -9,6 +9,12 @@ class CameraController:
     def deactivate(self):
         return self.camera_service.deactivate_camera()
 
+    def set_auto_mode(self):
+        return self.camera_service.set_auto_mode()
+
+    def set_blitz(self, enabled):
+        return self.camera_service.set_blitz(enabled)
+
     def get_status(self):
         return self.camera_service.get_camera_status()
 
@@ -19,3 +25,9 @@ class CameraController:
 
     def get_stream(self):
         return self.camera_service.get_stream()
+
+    def get_telemetry(self):
+        return self.camera_service.get_camera_telemetry()
+
+    def get_last_event(self):
+        return self.camera_service.get_camera_last_event()
