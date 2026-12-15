@@ -6,29 +6,6 @@ def show_camera(camera_controller):
 
     st.title("📷 Kameraüberwachung")
 
-    status = camera_controller.get_status()
-    telemetry = camera_controller.get_telemetry()
-
-    mode = status.get("mode")
-    active = status.get("active", False)
-    ready = status.get("ready")
-    image_enabled = status.get("image_enabled")
-
-    # Kamerastatus anzeigen
-    st.subheader("Kamerastatus")
-
-    if mode is None:
-        st.warning("Noch kein MQTT-Kamerastatus empfangen.")
-    elif mode == "live":
-        st.success("Kamera: LIVE")
-    elif mode == "auto":
-        st.info("Kamera: Automatische Überwachung")
-    elif mode == "aus":
-        st.warning("Kamera: AUS")
-
-    if ready is False:
-        st.error("Kamera meldet einen Hardwarefehler.")
-
     # Kamerasteuerung
     st.subheader("Kamerasteuerung")
 
@@ -40,9 +17,9 @@ def show_camera(camera_controller):
             use_container_width=True
         ):
             if camera_controller.activate():
-                st.success("LIVE-Befehl gesendet.")
+                st.toast("LIVE-Befehl gesendet.")
             else:
-                st.error("LIVE-Befehl konnte nicht gesendet werden.")
+                st.error("LIVE-Befehl fehlgeschlagen.")
 
     with col2:
         if st.button(
@@ -50,9 +27,9 @@ def show_camera(camera_controller):
             use_container_width=True
         ):
             if camera_controller.set_auto_mode():
-                st.success("AUTO-Befehl gesendet.")
+                st.toast("AUTO-Befehl gesendet.")
             else:
-                st.error("AUTO-Befehl konnte nicht gesendet werden.")
+                st.error("AUTO-Befehl fehlgeschlagen.")
 
     with col3:
         if st.button(
@@ -60,14 +37,14 @@ def show_camera(camera_controller):
             use_container_width=True
         ):
             if camera_controller.deactivate():
-                st.success("AUS-Befehl gesendet.")
+                st.toast("AUS-Befehl gesendet.")
             else:
-                st.error("AUS-Befehl konnte nicht gesendet werden.")
+                st.error("AUS-Befehl fehlgeschlagen.")
 
     st.caption(
-        "LIVE: dauerhaftes Kamerabild | "
+        "LIVE: Dauerhafte Bildfreigabe | "
         "AUTO: Bild bei Annäherung | "
-        "AUS: Kameraüberwachung deaktiviert"
+        "AUS: Kamera deaktiviert"
     )
 
     st.divider()
@@ -83,7 +60,7 @@ def show_camera(camera_controller):
             use_container_width=True
         ):
             if camera_controller.set_blitz(True):
-                st.success("Blitzbefehl gesendet.")
+                st.toast("Blitzbefehl gesendet.")
             else:
                 st.error("Blitzbefehl fehlgeschlagen.")
 
@@ -93,16 +70,59 @@ def show_camera(camera_controller):
             use_container_width=True
         ):
             if camera_controller.set_blitz(False):
-                st.success("Blitzbefehl gesendet.")
+                st.toast("Blitzbefehl gesendet.")
             else:
                 st.error("Blitzbefehl fehlgeschlagen.")
 
-    st.write(
-        "Aktueller Blitzstatus:",
-        "An" if status.get("flash") else "Aus"
-        if status.get("flash") is False
-        else "Unbekannt"
-    )
+    st.divider()
+
+    # Automatisch aktualisierte Informationen
+    show_camera_status(camera_controller)
+
+
+@st.fragment(run_every="2s")
+def show_camera_status(camera_controller):
+
+    status = camera_controller.get_status()
+    telemetry = camera_controller.get_telemetry()
+
+    mode = status.get("mode")
+    ready = status.get("ready")
+    image_enabled = status.get("image_enabled")
+
+    # Status
+    st.subheader("Kamerastatus")
+
+    if mode == "live":
+        st.success("Kamera: LIVE")
+
+    elif mode == "auto":
+        st.info("Kamera: Automatische Überwachung")
+
+    elif mode == "aus":
+        st.warning("Kamera: AUS")
+
+    else:
+        st.warning(
+            "Warte auf MQTT-Kamerastatus."
+        )
+
+    if ready is False:
+        st.error(
+            "Die Kamera meldet einen Hardwarefehler."
+        )
+
+    # Blitzstatus
+    flash = status.get("flash")
+
+    if flash is True:
+        st.write("Blitzstatus: An")
+
+    elif flash is False:
+        st.write("Blitzstatus: Aus")
+
+    else:
+        st.write("Blitzstatus: Unbekannt")
 
     st.divider()
 
@@ -121,38 +141,44 @@ def show_camera(camera_controller):
             )
 
             st.markdown(
-                f'<img src="{safe_url}" '
-                f'style="width:100%;max-width:100%;">',
+                f"""
+                <img
+                    src="{safe_url}"
+                    style="width:100%;max-width:100%;"
+                    alt="ESP32-CAM Livestream"
+                >
+                """,
                 unsafe_allow_html=True
             )
 
         else:
             st.warning(
-                "Keine Kamera-Stream-URL konfiguriert "
-                "oder Kamerastream nicht verfügbar."
+                "Keine Kamera-Stream-URL verfügbar."
             )
 
     elif mode == "auto":
 
         st.info(
             "Automatische Überwachung aktiv. "
-            "Das Kamerabild wird bei Annäherung "
-            "vorübergehend freigegeben."
+            "Das Kamerabild erscheint bei "
+            "einer erkannten Annäherung."
         )
 
     elif mode == "aus":
 
-        st.info("Kamera ist ausgeschaltet.")
+        st.info(
+            "Kamera derzeit ausgeschaltet."
+        )
 
     else:
 
         st.info(
-            "Warte auf Kamerastatus oder Bildfreigabe."
+            "Warte auf Bildfreigabe."
         )
 
     st.divider()
 
-    # Kameraereignisse
+    # Überwachungsinformationen
     st.subheader("Überwachungsinformationen")
 
     col1, col2 = st.columns(2)
@@ -168,13 +194,19 @@ def show_camera(camera_controller):
     with col2:
         st.metric(
             "Bildfreigabe",
-            "Aktiv" if image_enabled is True
-            else "Gesperrt" if image_enabled is False
-            else "Unbekannt"
+            (
+                "Aktiv"
+                if image_enabled is True
+                else "Gesperrt"
+                if image_enabled is False
+                else "Unbekannt"
+            )
         )
 
     if status.get("motion_detected"):
-        st.warning("Annäherung erkannt!")
+        st.warning(
+            "Annäherung erkannt!"
+        )
 
     last_event = camera_controller.get_last_event()
 
@@ -184,7 +216,7 @@ def show_camera(camera_controller):
 
     st.divider()
 
-    # ESP32-CAM Telemetrie
+    # Telemetrie
     st.subheader("ESP32-CAM Systeminformationen")
 
     if telemetry:
@@ -192,6 +224,7 @@ def show_camera(camera_controller):
         col1, col2, col3 = st.columns(3)
 
         with col1:
+
             rssi = telemetry.get("rssi")
 
             st.metric(
@@ -202,6 +235,7 @@ def show_camera(camera_controller):
             )
 
         with col2:
+
             heap = telemetry.get("heap")
 
             st.metric(
@@ -212,22 +246,24 @@ def show_camera(camera_controller):
             )
 
         with col3:
+
             uptime = telemetry.get("uptime_s")
 
             st.metric(
                 "Laufzeit",
-                f"{uptime // 60} Minuten"
+                f"{int(uptime // 60)} Minuten"
                 if isinstance(uptime, (int, float))
                 else "--"
             )
 
         if telemetry.get("zeit"):
             st.caption(
-                f"Letzte Kamerameldung: "
+                "Letzte Kamerameldung: "
                 f"{telemetry['zeit']}"
             )
 
     else:
+
         st.info(
             "Noch keine Telemetriedaten empfangen."
         )
