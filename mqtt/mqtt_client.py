@@ -1,7 +1,6 @@
 import json
 import logging
 import time
-
 import paho.mqtt.client as mqtt
 
 from config import Config
@@ -29,6 +28,22 @@ class SmartHomeMQTT:
 
     LED_COMMAND_TOPIC = "haus/licht/led01/set"
 
+    LED_ZONES = {
+        "living_room": "wohnzimmer",
+        "kitchen": "kueche",
+        "bedroom": "schlafzimmer",
+        "all": "alle"
+    }
+
+    LED_STATE_TOPICS = {
+        "haus/licht/wohnzimmer/state": "living_room",
+        "haus/licht/kueche/state": "kitchen",
+        "haus/licht/schlafzimmer/state": "bedroom",
+        "haus/licht/alle/state": "all"
+    }
+
+    LED_TELEMETRY_TOPIC = "haus/telemetrie/esp-licht"
+
     def __init__(self):
 
         self.latest_values = {
@@ -51,6 +66,9 @@ class SmartHomeMQTT:
 
         self.camera_telemetry = {}
         self.camera_last_event = None
+
+        self.led_states = {}
+        self.led_telemetry = {}
 
         self.connected = False
 
@@ -90,27 +108,35 @@ class SmartHomeMQTT:
     ):
 
         if reason_code.is_failure:
+
             self.connected = False
+
             logger.error(
                 "MQTT-Verbindung fehlgeschlagen: %s",
                 reason_code
             )
+
             return
 
         self.connected = True
 
         topics = [
             *self.SENSOR_TOPICS.keys(),
+
             self.CAMERA_STATE_TOPIC,
             self.CAMERA_TELEMETRY_TOPIC,
-            self.CAMERA_EVENT_TOPIC
+            self.CAMERA_EVENT_TOPIC,
+
+            *self.LED_STATE_TOPICS.keys(),
+            self.LED_TELEMETRY_TOPIC
         ]
 
         for topic in topics:
             client.subscribe(topic)
 
         logger.info(
-            "MQTT verbunden. Topics abonniert."
+            "MQTT verbunden. Sensor-, Kamera- und "
+            "Licht-Topics abonniert."
         )
 
     def on_disconnect(
@@ -153,30 +179,61 @@ class SmartHomeMQTT:
     ):
 
         try:
+
             value = msg.payload.decode("utf-8")
 
+            # Sensorwerte
             if msg.topic in self.SENSOR_TOPICS:
 
                 sensor_type = self.SENSOR_TOPICS[msg.topic]
 
+                # Neues JSON-Format oder bisheriger Einzelwert
+                if value.strip().startswith("{"):
+
+                    data = json.loads(value)
+
+                    if not isinstance(data, dict):
+                        return
+
+                    sensor_value = data.get("wert")
+
+                else:
+                    sensor_value = value
+
+                if sensor_value is None:
+                    return
+
                 if sensor_type == "rain":
 
-                    self.latest_values["rain"] = (
-                        int(value) < 2000
-                    )
+                    if isinstance(sensor_value, bool):
+                        rain = sensor_value
+
+                    elif str(sensor_value).lower() in (
+                        "true",
+                        "false"
+                    ):
+                        rain = (
+                            str(sensor_value).lower() == "true"
+                        )
+
+                    else:
+                        rain = int(sensor_value) < 2000
+
+                    self.latest_values["rain"] = rain
 
                 elif sensor_type == "air_quality":
 
                     self.latest_values["air_quality"] = int(
-                        value
+                        float(sensor_value)
                     )
 
                 else:
 
                     self.latest_values[sensor_type] = float(
-                        value
+                        sensor_value
                     )
 
+            # Kamerastatus
             elif msg.topic == self.CAMERA_STATE_TOPIC:
 
                 data = json.loads(value)
@@ -184,6 +241,7 @@ class SmartHomeMQTT:
                 if isinstance(data, dict):
                     self.camera_state.update(data)
 
+            # Kameratelemetrie
             elif msg.topic == self.CAMERA_TELEMETRY_TOPIC:
 
                 data = json.loads(value)
@@ -191,6 +249,7 @@ class SmartHomeMQTT:
                 if isinstance(data, dict):
                     self.camera_telemetry = data
 
+            # Kameraereignisse
             elif msg.topic == self.CAMERA_EVENT_TOPIC:
 
                 data = json.loads(value)
@@ -198,7 +257,31 @@ class SmartHomeMQTT:
                 if isinstance(data, dict):
                     self.camera_last_event = data
 
-        except (ValueError, TypeError, UnicodeDecodeError) as error:
+            # LED-Zonenstatus
+            elif msg.topic in self.LED_STATE_TOPICS:
+
+                data = json.loads(value)
+
+                if isinstance(data, dict):
+
+                    zone = self.LED_STATE_TOPICS[msg.topic]
+
+                    self.led_states[zone] = data
+
+            # LED-Telemetrie
+            elif msg.topic == self.LED_TELEMETRY_TOPIC:
+
+                data = json.loads(value)
+
+                if isinstance(data, dict):
+                    self.led_telemetry = data
+
+        except (
+            ValueError,
+            TypeError,
+            UnicodeDecodeError,
+            json.JSONDecodeError
+        ) as error:
 
             logger.warning(
                 "Ungültige MQTT-Nachricht auf %s: %s",
@@ -209,9 +292,12 @@ class SmartHomeMQTT:
     def publish(self, topic, payload):
 
         if not self.connected:
+
             logger.warning(
-                "MQTT nicht verbunden. Befehl nicht gesendet."
+                "MQTT nicht verbunden. "
+                "Befehl nicht gesendet."
             )
+
             return False
 
         result = self.client.publish(
@@ -221,6 +307,7 @@ class SmartHomeMQTT:
 
         return result.rc == mqtt.MQTT_ERR_SUCCESS
 
+    # Alte LED-Befehle bleiben kompatibel
     def publish_led(self, command):
 
         return self.publish(
@@ -228,6 +315,76 @@ class SmartHomeMQTT:
             command
         )
 
+    # Neue LED-Zonensteuerung
+    def publish_led_zone(
+        self,
+        zone,
+        enabled=None,
+        color=None,
+        brightness=None,
+        effect=None
+    ):
+
+        if zone not in self.LED_ZONES:
+
+            raise ValueError(
+                f"Unbekannte LED-Zone: {zone}"
+            )
+
+        payload = {
+            "quelle": "app"
+        }
+
+        if enabled is not None:
+            payload["an"] = bool(enabled)
+
+        if color is not None:
+            payload["farbe"] = color.upper()
+
+        if brightness is not None:
+
+            brightness = int(brightness)
+
+            if not 0 <= brightness <= 100:
+                raise ValueError(
+                    "Helligkeit muss zwischen "
+                    "0 und 100 liegen."
+                )
+
+            payload["helligkeit"] = brightness
+
+        if effect is not None:
+            payload["effekt"] = effect
+
+        topic = (
+            f"haus/licht/"
+            f"{self.LED_ZONES[zone]}/set"
+        )
+
+        return self.publish(
+            topic,
+            json.dumps(payload)
+        )
+
+    def get_led_state(self, zone):
+
+        return self.led_states.get(
+            zone,
+            {}
+        ).copy()
+
+    def get_all_led_states(self):
+
+        return {
+            zone: state.copy()
+            for zone, state in self.led_states.items()
+        }
+
+    def get_led_telemetry(self):
+
+        return self.led_telemetry.copy()
+
+    # Kamerasteuerung
     def set_camera_mode(self, mode):
 
         mode = mode.lower()
