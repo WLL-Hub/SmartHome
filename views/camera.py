@@ -76,7 +76,7 @@ def show_camera(camera_controller):
 
     st.divider()
 
-    # Automatisch aktualisierte Informationen
+    # Automatische Statusaktualisierung
     show_camera_status(camera_controller)
 
 
@@ -90,21 +90,36 @@ def show_camera_status(camera_controller):
     ready = status.get("ready")
     image_enabled = status.get("image_enabled")
 
-    # Status
+    # Kamerastatus
     st.subheader("Kamerastatus")
 
     if mode == "live":
-        st.success("Kamera: LIVE")
+
+        if image_enabled is True:
+            st.success(
+                "Kamera: LIVE - Bild freigegeben"
+            )
+        else:
+            st.warning(
+                "Kamera: LIVE - Bild gesperrt"
+            )
 
     elif mode == "auto":
-        st.info("Kamera: Automatische Überwachung")
+
+        st.info(
+            "Kamera: Automatische Überwachung"
+        )
 
     elif mode == "aus":
-        st.warning("Kamera: AUS")
+
+        st.warning(
+            "Kamera: AUS"
+        )
 
     else:
+
         st.warning(
-            "Warte auf MQTT-Kamerastatus."
+            "Warte auf aktuellen MQTT-Kamerastatus."
         )
 
     if ready is False:
@@ -140,18 +155,17 @@ def show_camera_status(camera_controller):
                 quote=True
             )
 
+            # Einzeiliges HTML verhindert,
+            # dass Streamlit den HTML-Code als Text anzeigt.
             st.markdown(
-                f"""
-                <img
-                    src="{safe_url}"
-                    style="width:100%;max-width:100%;"
-                    alt="ESP32-CAM Livestream"
-                >
-                """,
+                f'<img src="{safe_url}" '
+                f'style="width:100%;max-width:100%;" '
+                f'alt="ESP32-CAM Livestream">',
                 unsafe_allow_html=True
             )
 
         else:
+
             st.warning(
                 "Keine Kamera-Stream-URL verfügbar."
             )
@@ -184,14 +198,20 @@ def show_camera_status(camera_controller):
     col1, col2 = st.columns(2)
 
     with col1:
+
+        trigger_count = status.get(
+            "trigger_count"
+        )
+
         st.metric(
             "Auslösungen",
-            status.get("trigger_count")
-            if status.get("trigger_count") is not None
+            trigger_count
+            if trigger_count is not None
             else "--"
         )
 
     with col2:
+
         st.metric(
             "Bildfreigabe",
             (
@@ -211,13 +231,18 @@ def show_camera_status(camera_controller):
     last_event = camera_controller.get_last_event()
 
     if last_event:
-        with st.expander("Letztes Kameraereignis"):
+
+        with st.expander(
+            "Letztes Kameraereignis"
+        ):
             st.json(last_event)
 
     st.divider()
 
-    # Telemetrie
-    st.subheader("ESP32-CAM Systeminformationen")
+    # ESP32-CAM Telemetrie
+    st.subheader(
+        "ESP32-CAM Systeminformationen"
+    )
 
     if telemetry:
 
@@ -247,7 +272,9 @@ def show_camera_status(camera_controller):
 
         with col3:
 
-            uptime = telemetry.get("uptime_s")
+            uptime = telemetry.get(
+                "uptime_s"
+            )
 
             st.metric(
                 "Laufzeit",
@@ -257,6 +284,7 @@ def show_camera_status(camera_controller):
             )
 
         if telemetry.get("zeit"):
+
             st.caption(
                 "Letzte Kamerameldung: "
                 f"{telemetry['zeit']}"
