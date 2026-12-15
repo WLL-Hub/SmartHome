@@ -1,56 +1,233 @@
 import streamlit as st
 
 
+ANIMATIONS = [
+    "Keine",
+    "Pulsieren",
+    "Lauflicht",
+    "Farbverlauf",
+    "Regenbogen",
+    "Weihnachten",
+    "Blinken",
+    "Automatik",
+    "Aus"
+]
+
+EFFECT_MAPPING = {
+    "statisch": "Keine",
+    "pulsieren": "Pulsieren",
+    "lauflicht": "Lauflicht",
+    "farbverlauf": "Farbverlauf",
+    "regenbogen": "Regenbogen",
+    "weihnachten": "Weihnachten",
+    "blinken": "Blinken",
+    "automatik": "Automatik",
+    "aus": "Aus"
+}
+
+
 def show_lighting(light_controller):
 
     st.title("💡 Lichtsteuerung")
+
+    st.caption(
+        "Steuerung der SK6812-RGBW-Beleuchtung "
+        "über ESP32 und MQTT."
+    )
+
+    show_lighting_controls(light_controller)
+
+
+@st.fragment(run_every="3s")
+def show_lighting_controls(light_controller):
 
     lights = light_controller.get_all_lights()
 
     for light_id, light in lights.items():
 
-        with st.expander(light["name"], expanded=True):
+        with st.expander(
+            light["name"],
+            expanded=True
+        ):
 
+            enabled = light.get("enabled", False)
+            brightness = light.get("brightness", 100)
+            color = light.get("color", "#FFFFFF")
+            current_effect = light.get("animation")
+
+            # Aktueller Zustand
+            st.write(
+                "Status:",
+                "🟢 Eingeschaltet"
+                if enabled
+                else "⚫ Ausgeschaltet"
+            )
+
+            st.caption(
+                f"Aktueller Effekt: "
+                f"{current_effect or 'Keine'}"
+            )
+
+            # Ein/Aus
             col1, col2 = st.columns(2)
 
             with col1:
-                if st.button("Einschalten", key=f"on_{light_id}"):
+
+                if st.button(
+                    "Einschalten",
+                    key=f"on_{light_id}",
+                    use_container_width=True
+                ):
+
                     light_controller.turn_on(light_id)
-                    st.rerun()
+
+                    st.toast(
+                        f"{light['name']} eingeschaltet."
+                    )
 
             with col2:
-                if st.button("Ausschalten", key=f"off_{light_id}"):
+
+                if st.button(
+                    "Ausschalten",
+                    key=f"off_{light_id}",
+                    use_container_width=True
+                ):
+
                     light_controller.turn_off(light_id)
-                    st.rerun()
+
+                    st.toast(
+                        f"{light['name']} ausgeschaltet."
+                    )
+
+            st.divider()
+
+            # Helligkeit
+            st.subheader("Helligkeit")
 
             brightness = st.slider(
-                "Helligkeit",
-                0,
-                100,
-                light["brightness"],
+                "Helligkeit in %",
+                min_value=0,
+                max_value=100,
+                value=int(brightness),
                 key=f"brightness_{light_id}"
             )
 
-            if st.button("Helligkeit übernehmen", key=f"b_{light_id}"):
-                light_controller.set_brightness(light_id, brightness)
-                st.success("Helligkeit geändert!")
+            if st.button(
+                "Helligkeit übernehmen",
+                key=f"b_{light_id}",
+                use_container_width=True
+            ):
+
+                success = light_controller.set_brightness(
+                    light_id,
+                    brightness
+                )
+
+                if success:
+
+                    st.toast(
+                        f"Helligkeit auf "
+                        f"{brightness} % gesetzt."
+                    )
+
+                else:
+
+                    st.error(
+                        "Helligkeit konnte nicht "
+                        "übertragen werden."
+                    )
+
+            st.divider()
+
+            # Farbsteuerung
+            st.subheader("Farbsteuerung")
 
             color = st.color_picker(
-                "LED-Farbe",
-                light["color"],
+                "LED-Farbe auswählen",
+                value=color,
                 key=f"color_{light_id}"
             )
 
-            if st.button("Farbe übernehmen", key=f"c_{light_id}"):
-                light_controller.set_color(light_id, color)
-                st.success("Farbe geändert!")
+            if st.button(
+                "Farbe übernehmen",
+                key=f"c_{light_id}",
+                use_container_width=True
+            ):
+
+                success = light_controller.set_color(
+                    light_id,
+                    color
+                )
+
+                if success:
+
+                    st.toast(
+                        f"Farbe {color.upper()} "
+                        f"übertragen."
+                    )
+
+                else:
+
+                    st.error(
+                        "Farbe konnte nicht "
+                        "übertragen werden."
+                    )
+
+            st.divider()
+
+            # Animationen
+            st.subheader("Lichtanimationen")
+
+            effect_key = (
+                str(current_effect).lower()
+                if current_effect
+                else "statisch"
+            )
+
+            selected_effect = EFFECT_MAPPING.get(
+                effect_key,
+                "Keine"
+            )
 
             animation = st.selectbox(
-                "Lichtanimation",
-                ["Keine", "Regenbogen", "Pulsieren", "Blinken"],
+                "Animation auswählen",
+                ANIMATIONS,
+                index=ANIMATIONS.index(
+                    selected_effect
+                ),
                 key=f"animation_{light_id}"
             )
 
-            if st.button("Animation starten", key=f"a_{light_id}"):
-                light_controller.set_animation(light_id, animation)
-                st.success(f"Animation {animation} ausgewählt!")
+            if st.button(
+                "Animation übernehmen",
+                key=f"a_{light_id}",
+                use_container_width=True
+            ):
+
+                success = light_controller.set_animation(
+                    light_id,
+                    animation
+                )
+
+                if success:
+
+                    st.toast(
+                        f"Animation '{animation}' "
+                        f"übertragen."
+                    )
+
+                else:
+
+                    st.error(
+                        "Animation konnte nicht "
+                        "übertragen werden."
+                    )
+
+            st.divider()
+
+            # Zusammenfassung
+            st.caption(
+                "Die tatsächlichen LED-Zustände "
+                "werden über MQTT empfangen und "
+                "regelmäßig aktualisiert."
+            )
