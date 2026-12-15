@@ -1,97 +1,110 @@
+import logging
+
+
+logger = logging.getLogger(__name__)
+
+
 class LEDController:
 
-    def __init__(
-        self,
-        mqtt_client
-    ):
+    EFFECT_MAPPING = {
+        "keine": "statisch",
+        "statisch": "statisch",
+        "pulsieren": "pulsieren",
+        "lauflicht": "lauflicht",
+        "farbverlauf": "farbverlauf",
+        "regenbogen": "regenbogen",
+        "weihnachten": "weihnachten",
+        "blinken": "blinken",
+        "automatik": "automatik",
+        "aus": "aus"
+    }
+
+    def __init__(self, mqtt_client):
         self.mqtt = mqtt_client
+        self.initialized = False
 
     def initialize(self):
+        self.initialized = True
         return True
 
-    def turn_on(
-        self,
-        light_id
-    ):
-        self.mqtt.publish_led(
-            "ON"
+    def turn_on(self, light_id):
+
+        return self.mqtt.publish_led_zone(
+            zone=light_id,
+            enabled=True
         )
 
-    def turn_off(
-        self,
-        light_id
-    ):
-        self.mqtt.publish_led(
-            "OFF"
+    def turn_off(self, light_id):
+
+        return self.mqtt.publish_led_zone(
+            zone=light_id,
+            enabled=False
         )
 
-    def set_color(
-        self,
-        light_id,
-        color
-    ):
+    def set_color(self, light_id, color):
 
-        color = color.lower()
+        if not isinstance(color, str):
+            raise ValueError("Ungültiger Farbwert.")
 
-        mapping = {
-            "#ff0000": "RED",
-            "#00ff00": "GREEN",
-            "#0000ff": "BLUE",
-        }
+        color = color.upper()
 
-        if color in mapping:
-
-            self.mqtt.publish_led(
-                mapping[color]
+        if (
+            len(color) != 7
+            or not color.startswith("#")
+            or any(
+                char not in "0123456789ABCDEF"
+                for char in color[1:]
+            )
+        ):
+            raise ValueError(
+                "Ungültiger HEX-Farbcode."
             )
 
-        else:
+        return self.mqtt.publish_led_zone(
+            zone=light_id,
+            enabled=True,
+            color=color,
+            effect="statisch"
+        )
 
-            self.mqtt.publish_led(
-                "ON"
+    def set_brightness(self, light_id, brightness):
+
+        brightness = int(brightness)
+
+        if not 0 <= brightness <= 100:
+            raise ValueError(
+                "Helligkeit muss zwischen 0 und 100 liegen."
             )
 
-    def set_brightness(
-        self,
-        light_id,
-        brightness
-    ):
-        pass
+        return self.mqtt.publish_led_zone(
+            zone=light_id,
+            brightness=brightness
+        )
 
-    def run_animation(
-        self,
-        light_id,
-        animation
-    ):
+    def run_animation(self, light_id, animation):
 
         animation = animation.lower()
 
-        if animation == "regenbogen":
-
-            self.mqtt.publish_led(
-                "AUTO"
+        if animation not in self.EFFECT_MAPPING:
+            logger.warning(
+                "Unbekannte LED-Animation: %s",
+                animation
             )
+            return False
 
-        elif animation == "blinken":
+        effect = self.EFFECT_MAPPING[animation]
 
-            self.mqtt.publish_led(
-                "TEST"
-            )
+        if effect == "aus":
+            return self.turn_off(light_id)
 
-        elif animation == "keine":
+        return self.mqtt.publish_led_zone(
+            zone=light_id,
+            enabled=True,
+            effect=effect
+        )
 
-            self.mqtt.publish_led(
-                "OFF"
-            )
+    def get_state(self, light_id):
 
-        elif animation == "pulsieren":
-
-            self.mqtt.publish_led(
-                "TEST"
-            )
-
-    def get_state(
-        self,
-        light_id
-    ):
-        return {}
+        return self.mqtt.get_led_state(
+            light_id
+        )
