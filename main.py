@@ -21,6 +21,7 @@ from controllers.camera_controller import CameraController
 from controllers.alert_controller import AlertController
 
 from views.views import show_navigation
+from views.login import show_login, is_authenticated, logout
 
 
 st.set_page_config(
@@ -61,7 +62,7 @@ def initialize_system():
     # Gemeinsame MQTT-Verbindung
     mqtt_client = get_mqtt_client()
 
-    # Datenbank (optional)
+    # Datenbank optional
     database_manager = get_database_manager()
 
     # Hardware-Komponenten
@@ -75,9 +76,17 @@ def initialize_system():
         database=database_manager
     )
 
-    lighting_service = LightingService(led_controller)
-    camera_service = CameraService(camera_hardware)
-    notification_service = NotificationService()
+    lighting_service = LightingService(
+        led_controller
+    )
+
+    camera_service = CameraService(
+        camera_hardware
+    )
+
+    notification_service = NotificationService(
+        database=database_manager
+    )
 
     automation_service = AutomationService(
         sensor_service,
@@ -114,10 +123,67 @@ def initialize_system():
     st.session_state.system_initialized = True
 
 
+def show_user_info():
+
+    if not Config.DB_ENABLED:
+        return
+
+    username = st.session_state.get(
+        "benutzer_name",
+        "Unbekannt"
+    )
+
+    role = st.session_state.get(
+        "benutzer_rolle",
+        "Unbekannt"
+    )
+
+    st.sidebar.divider()
+
+    st.sidebar.write(
+        f"Angemeldet: **{username}**"
+    )
+
+    st.sidebar.caption(
+        f"Rolle: {role}"
+    )
+
+    if st.sidebar.button(
+        "Abmelden",
+        use_container_width=True
+    ):
+        logout()
+
+
 def main():
 
+    # Anmeldung nur bei aktivierter Datenbank
+    if Config.DB_ENABLED:
+
+        database_manager = get_database_manager()
+
+        if database_manager is None:
+
+            st.error(
+                "Die Datenbankverbindung ist nicht verfügbar. "
+                "Bitte Serverkonfiguration prüfen."
+            )
+
+            st.stop()
+
+        if not is_authenticated():
+
+            show_login(database_manager)
+
+            st.stop()
+
+    # SmartHome-System starten
     initialize_system()
 
+    # Benutzerinformationen anzeigen
+    show_user_info()
+
+    # Navigation
     show_navigation(
         st.session_state.sensor_controller,
         st.session_state.light_controller,
