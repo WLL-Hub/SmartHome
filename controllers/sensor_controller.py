@@ -20,6 +20,19 @@ class SensorController:
             sensor_type
         )
 
+    def get_sensor_history(
+        self,
+        sensor_type,
+        limit=100
+    ):
+        return self.sensor_service.get_sensor_history(
+            sensor_type,
+            limit
+        )
+
+    def get_current_database_values(self):
+        return self.sensor_service.get_current_database_values()
+
     def check_warnings(self):
 
         self.update_sensors()
