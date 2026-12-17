@@ -33,6 +33,7 @@ st.set_page_config(
 
 @st.cache_resource
 def get_mqtt_client():
+    """Eine gemeinsame MQTT-Verbindung für alle Sitzungen."""
 
     mqtt_client = SmartHomeMQTT()
     mqtt_client.connect()
@@ -42,6 +43,7 @@ def get_mqtt_client():
 
 @st.cache_resource
 def get_database_manager():
+    """Datenbank nur bei aktivierter MariaDB verwenden."""
 
     if not Config.DB_ENABLED:
         return None
@@ -55,6 +57,7 @@ def get_database_manager():
 
 
 def initialize_system():
+    """SmartHome-Komponenten einmal pro Sitzung initialisieren."""
 
     if st.session_state.get("system_initialized"):
         return
@@ -62,7 +65,7 @@ def initialize_system():
     mqtt_client = get_mqtt_client()
     database_manager = get_database_manager()
 
-    # Hardware
+    # Hardware-Komponenten
     sensor_reader = SensorReader(mqtt_client)
     led_controller = LEDController(mqtt_client)
     camera_hardware = CameraHardware(mqtt_client)
@@ -73,8 +76,13 @@ def initialize_system():
         database=database_manager
     )
 
-    lighting_service = LightingService(led_controller)
-    camera_service = CameraService(camera_hardware)
+    lighting_service = LightingService(
+        led_controller
+    )
+
+    camera_service = CameraService(
+        camera_hardware
+    )
 
     notification_service = NotificationService(
         database=database_manager
@@ -114,15 +122,18 @@ def initialize_system():
 
     st.session_state.automation_service = automation_service
 
+    # Ressourcen für diese Sitzung speichern
     st.session_state.mqtt_client = mqtt_client
     st.session_state.database_manager = database_manager
 
+    # Erste Sensorwerte abrufen
     st.session_state.sensor_controller.update_sensors()
 
     st.session_state.system_initialized = True
 
 
 def show_user_info():
+    """Angemeldeten Benutzer in der Seitenleiste anzeigen."""
 
     if not Config.DB_ENABLED:
         return
@@ -155,6 +166,7 @@ def show_user_info():
 
 
 def main():
+    """Hauptfunktion der SmartHome-Anwendung."""
 
     # Anmeldung nur bei aktivierter Datenbank
     if Config.DB_ENABLED:
@@ -162,27 +174,29 @@ def main():
         database_manager = get_database_manager()
 
         if database_manager is None:
-
             st.error(
-                "Die Datenbankverbindung ist nicht verfügbar."
+                "Die Datenbankverbindung ist nicht verfügbar. "
+                "Bitte Serverkonfiguration prüfen."
             )
-
             st.stop()
 
         if not is_authenticated():
-
             show_login(database_manager)
-
             st.stop()
 
+    # SmartHome-System initialisieren
     initialize_system()
-        # Benutzerkontext bei jedem Durchlauf aktualisieren
-        st.session_state.light_controller.set_user_context(
+
+    # Benutzerkontext bei jedem Durchlauf aktualisieren
+    st.session_state.light_controller.set_user_context(
         user_id=st.session_state.get("benutzer_id"),
         role=st.session_state.get("benutzer_rolle")
     )
+
+    # Benutzerinformationen anzeigen
     show_user_info()
 
+    # Navigation anzeigen
     show_navigation(
         st.session_state.sensor_controller,
         st.session_state.light_controller,
