@@ -1,0 +1,25 @@
+# SmartHome - Python-Abhängigkeiten
+
+# Benutzeroberfläche
+streamlit>=1.40
+
+# MQTT-Kommunikation
+paho-mqtt>=2.1,<3.0
+
+# Datenbank (MariaDB auf CT 102)
+PyMySQL>=1.1
+
+# Benutzeranmeldung und Passwortprüfung
+bcrypt>=4.2
+
+# Umgebungsvariablen (.env)
+python-dotenv>=1.0
+
+# Datenverarbeitung und Analytics
+pandas>=2.0
+
+# HTTP-Anfragen und Kamera-Integration
+requests>=2.31
+
+# Automatisierte Tests
+pytest>=8.0
