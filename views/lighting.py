@@ -35,11 +35,27 @@ def show_lighting(light_controller):
         "über ESP32 und MQTT."
     )
 
-    show_lighting_controls(light_controller)
+    can_control = light_controller.can_control_lights()
+
+    if not can_control:
+
+        st.info(
+            "Du bist als Gast angemeldet. "
+            "Du kannst die Lichtzustände ansehen, "
+            "aber nicht verändern."
+        )
+
+    show_lighting_controls(
+        light_controller,
+        can_control
+    )
 
 
 @st.fragment(run_every="3s")
-def show_lighting_controls(light_controller):
+def show_lighting_controls(
+    light_controller,
+    can_control
+):
 
     lights = light_controller.get_all_lights()
 
@@ -55,7 +71,6 @@ def show_lighting_controls(light_controller):
             color = light.get("color", "#FFFFFF")
             current_effect = light.get("animation")
 
-            # Aktueller Zustand
             st.write(
                 "Status:",
                 "🟢 Eingeschaltet"
@@ -68,7 +83,6 @@ def show_lighting_controls(light_controller):
                 f"{current_effect or 'Keine'}"
             )
 
-            # Ein/Aus
             col1, col2 = st.columns(2)
 
             with col1:
@@ -76,7 +90,8 @@ def show_lighting_controls(light_controller):
                 if st.button(
                     "Einschalten",
                     key=f"on_{light_id}",
-                    use_container_width=True
+                    use_container_width=True,
+                    disabled=not can_control
                 ):
 
                     light_controller.turn_on(light_id)
@@ -90,7 +105,8 @@ def show_lighting_controls(light_controller):
                 if st.button(
                     "Ausschalten",
                     key=f"off_{light_id}",
-                    use_container_width=True
+                    use_container_width=True,
+                    disabled=not can_control
                 ):
 
                     light_controller.turn_off(light_id)
@@ -101,7 +117,6 @@ def show_lighting_controls(light_controller):
 
             st.divider()
 
-            # Helligkeit
             st.subheader("Helligkeit")
 
             brightness = st.slider(
@@ -109,13 +124,15 @@ def show_lighting_controls(light_controller):
                 min_value=0,
                 max_value=100,
                 value=int(brightness),
-                key=f"brightness_{light_id}"
+                key=f"brightness_{light_id}",
+                disabled=not can_control
             )
 
             if st.button(
                 "Helligkeit übernehmen",
                 key=f"b_{light_id}",
-                use_container_width=True
+                use_container_width=True,
+                disabled=not can_control
             ):
 
                 success = light_controller.set_brightness(
@@ -139,19 +156,20 @@ def show_lighting_controls(light_controller):
 
             st.divider()
 
-            # Farbsteuerung
             st.subheader("Farbsteuerung")
 
             color = st.color_picker(
                 "LED-Farbe auswählen",
                 value=color,
-                key=f"color_{light_id}"
+                key=f"color_{light_id}",
+                disabled=not can_control
             )
 
             if st.button(
                 "Farbe übernehmen",
                 key=f"c_{light_id}",
-                use_container_width=True
+                use_container_width=True,
+                disabled=not can_control
             ):
 
                 success = light_controller.set_color(
@@ -175,7 +193,6 @@ def show_lighting_controls(light_controller):
 
             st.divider()
 
-            # Animationen
             st.subheader("Lichtanimationen")
 
             effect_key = (
@@ -195,13 +212,15 @@ def show_lighting_controls(light_controller):
                 index=ANIMATIONS.index(
                     selected_effect
                 ),
-                key=f"animation_{light_id}"
+                key=f"animation_{light_id}",
+                disabled=not can_control
             )
 
             if st.button(
                 "Animation übernehmen",
                 key=f"a_{light_id}",
-                use_container_width=True
+                use_container_width=True,
+                disabled=not can_control
             ):
 
                 success = light_controller.set_animation(
@@ -225,7 +244,6 @@ def show_lighting_controls(light_controller):
 
             st.divider()
 
-            # Zusammenfassung
             st.caption(
                 "Die tatsächlichen LED-Zustände "
                 "werden über MQTT empfangen und "
