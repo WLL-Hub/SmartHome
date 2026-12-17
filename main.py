@@ -176,7 +176,11 @@ def main():
             st.stop()
 
     initialize_system()
-
+        # Benutzerkontext bei jedem Durchlauf aktualisieren
+        st.session_state.light_controller.set_user_context(
+        user_id=st.session_state.get("benutzer_id"),
+        role=st.session_state.get("benutzer_rolle")
+    )
     show_user_info()
 
     show_navigation(
