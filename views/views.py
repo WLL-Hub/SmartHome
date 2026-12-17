@@ -47,7 +47,7 @@ def show_navigation(
         show_camera(camera_controller)
 
     elif page == "Datenanalyse":
-        show_analytics()
+        show_analytics(sensor_controller)
 
     elif page == "Automatisierungen":
         show_automations(automation_service)
