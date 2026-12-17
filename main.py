@@ -1,5 +1,8 @@
 import streamlit as st
 
+from config import Config
+from database.database import DatabaseManager
+
 from mqtt.mqtt_client import SmartHomeMQTT
 
 from hardware.sensors import SensorReader
@@ -36,13 +39,30 @@ def get_mqtt_client():
     return mqtt_client
 
 
+@st.cache_resource
+def get_database_manager():
+
+    if not Config.DB_ENABLED:
+        return None
+
+    database = DatabaseManager()
+
+    if database.connect():
+        return database
+
+    return None
+
+
 def initialize_system():
 
     if st.session_state.get("system_initialized"):
         return
 
-    # Gemeinsame MQTT-Verbindung für alle Sitzungen
+    # Gemeinsame MQTT-Verbindung
     mqtt_client = get_mqtt_client()
+
+    # Datenbank (optional)
+    database_manager = get_database_manager()
 
     # Hardware-Komponenten
     sensor_reader = SensorReader(mqtt_client)
@@ -50,7 +70,11 @@ def initialize_system():
     camera_hardware = CameraHardware(mqtt_client)
 
     # Services
-    sensor_service = SensorService(sensor_reader)
+    sensor_service = SensorService(
+        sensor_reader,
+        database=database_manager
+    )
+
     lighting_service = LightingService(led_controller)
     camera_service = CameraService(camera_hardware)
     notification_service = NotificationService()
@@ -82,6 +106,7 @@ def initialize_system():
     st.session_state.automation_service = automation_service
 
     st.session_state.mqtt_client = mqtt_client
+    st.session_state.database_manager = database_manager
 
     # Initiale Sensorwerte
     st.session_state.sensor_controller.update_sensors()
