@@ -28,10 +28,12 @@ class LightingService:
 
         success = self.led_controller.turn_on(light_id)
 
-        if success:
-            light.turn_on()
+        if not success:
+            return False
 
-        return light.get_status()
+        light.turn_on()
+
+        return True
 
     def turn_off_light(self, light_id):
 
@@ -39,16 +41,17 @@ class LightingService:
 
         success = self.led_controller.turn_off(light_id)
 
-        if success:
-            light.turn_off()
+        if not success:
+            return False
 
-        return light.get_status()
+        light.turn_off()
+
+        return True
 
     def set_brightness(self, light_id, value):
 
         light = self.lights[light_id]
 
-        # Wert vor dem MQTT-Befehl validieren
         if not 0 <= value <= 100:
             raise ValueError(
                 "Helligkeit muss zwischen 0 und 100 liegen."
@@ -59,16 +62,17 @@ class LightingService:
             value
         )
 
-        if success:
-            light.set_brightness(value)
+        if not success:
+            return False
 
-        return success
+        light.set_brightness(value)
+
+        return True
 
     def set_color(self, light_id, color):
 
         light = self.lights[light_id]
 
-        # Farbwert validieren
         if not isinstance(color, str):
             raise ValueError("Ungültiger Farbwert.")
 
@@ -91,12 +95,14 @@ class LightingService:
             color
         )
 
-        if success:
-            light.set_color(color)
-            light.turn_on()
-            light.set_animation("Keine")
+        if not success:
+            return False
 
-        return success
+        light.set_color(color)
+        light.turn_on()
+        light.set_animation("Keine")
+
+        return True
 
     def set_animation(self, light_id, animation):
 
@@ -107,16 +113,17 @@ class LightingService:
             animation
         )
 
-        if success:
+        if not success:
+            return False
 
-            light.set_animation(animation)
+        light.set_animation(animation)
 
-            if animation.lower() == "aus":
-                light.turn_off()
-            else:
-                light.turn_on()
+        if animation.lower() == "aus":
+            light.turn_off()
+        else:
+            light.turn_on()
 
-        return success
+        return True
 
     def sync_light_state(self, light_id):
 
