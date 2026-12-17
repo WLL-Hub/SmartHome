@@ -59,13 +59,10 @@ def initialize_system():
     if st.session_state.get("system_initialized"):
         return
 
-    # Gemeinsame MQTT-Verbindung
     mqtt_client = get_mqtt_client()
-
-    # Datenbank optional
     database_manager = get_database_manager()
 
-    # Hardware-Komponenten
+    # Hardware
     sensor_reader = SensorReader(mqtt_client)
     led_controller = LEDController(mqtt_client)
     camera_hardware = CameraHardware(mqtt_client)
@@ -76,13 +73,8 @@ def initialize_system():
         database=database_manager
     )
 
-    lighting_service = LightingService(
-        led_controller
-    )
-
-    camera_service = CameraService(
-        camera_hardware
-    )
+    lighting_service = LightingService(led_controller)
+    camera_service = CameraService(camera_hardware)
 
     notification_service = NotificationService(
         database=database_manager
@@ -100,9 +92,17 @@ def initialize_system():
         sensor_service
     )
 
-    st.session_state.light_controller = LightController(
-        lighting_service
+    light_controller = LightController(
+        lighting_service,
+        database=database_manager
     )
+
+    light_controller.set_user_context(
+        user_id=st.session_state.get("benutzer_id"),
+        role=st.session_state.get("benutzer_rolle")
+    )
+
+    st.session_state.light_controller = light_controller
 
     st.session_state.camera_controller = CameraController(
         camera_service
@@ -117,7 +117,6 @@ def initialize_system():
     st.session_state.mqtt_client = mqtt_client
     st.session_state.database_manager = database_manager
 
-    # Initiale Sensorwerte
     st.session_state.sensor_controller.update_sensors()
 
     st.session_state.system_initialized = True
@@ -165,8 +164,7 @@ def main():
         if database_manager is None:
 
             st.error(
-                "Die Datenbankverbindung ist nicht verfügbar. "
-                "Bitte Serverkonfiguration prüfen."
+                "Die Datenbankverbindung ist nicht verfügbar."
             )
 
             st.stop()
@@ -177,13 +175,10 @@ def main():
 
             st.stop()
 
-    # SmartHome-System starten
     initialize_system()
 
-    # Benutzerinformationen anzeigen
     show_user_info()
 
-    # Navigation
     show_navigation(
         st.session_state.sensor_controller,
         st.session_state.light_controller,
