@@ -27,42 +27,32 @@ st.set_page_config(
 )
 
 
-def initialize_system():
+@st.cache_resource
+def get_mqtt_client():
 
-    if "system_initialized" in st.session_state:
-        return
-
-    # MQTT-Verbindung initialisieren
     mqtt_client = SmartHomeMQTT()
     mqtt_client.connect()
 
-    # Hardware-Komponenten initialisieren
-    sensor_reader = SensorReader(
-        mqtt_client
-    )
+    return mqtt_client
 
-    led_controller = LEDController(
-        mqtt_client
-    )
 
-    # Kamera erhält jetzt ebenfalls den MQTT-Client
-    camera_hardware = CameraHardware(
-        mqtt_client
-    )
+def initialize_system():
 
-    # Services erstellen
-    sensor_service = SensorService(
-        sensor_reader
-    )
+    if st.session_state.get("system_initialized"):
+        return
 
-    lighting_service = LightingService(
-        led_controller
-    )
+    # Gemeinsame MQTT-Verbindung für alle Sitzungen
+    mqtt_client = get_mqtt_client()
 
-    camera_service = CameraService(
-        camera_hardware
-    )
+    # Hardware-Komponenten
+    sensor_reader = SensorReader(mqtt_client)
+    led_controller = LEDController(mqtt_client)
+    camera_hardware = CameraHardware(mqtt_client)
 
+    # Services
+    sensor_service = SensorService(sensor_reader)
+    lighting_service = LightingService(led_controller)
+    camera_service = CameraService(camera_hardware)
     notification_service = NotificationService()
 
     automation_service = AutomationService(
@@ -72,39 +62,28 @@ def initialize_system():
         notification_service
     )
 
-    # Controller erstellen
-    st.session_state.sensor_controller = (
-        SensorController(
-            sensor_service
-        )
+    # Controller
+    st.session_state.sensor_controller = SensorController(
+        sensor_service
     )
 
-    st.session_state.light_controller = (
-        LightController(
-            lighting_service
-        )
+    st.session_state.light_controller = LightController(
+        lighting_service
     )
 
-    st.session_state.camera_controller = (
-        CameraController(
-            camera_service
-        )
+    st.session_state.camera_controller = CameraController(
+        camera_service
     )
 
-    st.session_state.alert_controller = (
-        AlertController(
-            notification_service
-        )
+    st.session_state.alert_controller = AlertController(
+        notification_service
     )
 
-    st.session_state.automation_service = (
-        automation_service
-    )
+    st.session_state.automation_service = automation_service
 
-    # MQTT-Client für die Sitzung speichern
     st.session_state.mqtt_client = mqtt_client
 
-    # Initiale Sensorwerte übernehmen
+    # Initiale Sensorwerte
     st.session_state.sensor_controller.update_sensors()
 
     st.session_state.system_initialized = True
