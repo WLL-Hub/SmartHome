@@ -1,7 +1,6 @@
 import streamlit as st
 
 
-# Animationen gemäß Smarthome-Norm v0.4
 ANIMATIONS = [
     "Keine",
     "Pulsieren",
@@ -28,16 +27,14 @@ def show_lighting(light_controller):
     st.title("💡 Lichtsteuerung")
 
     st.caption(
-        "Steuerung der vier SK6812-RGBW-Lichtzonen "
-        "über ESP32 und MQTT gemäß Smarthome-Norm v0.4."
+        "Vier SK6812-RGBW-Lichtzonen gemäß "
+        "Smarthome-Norm v0.4."
     )
 
     can_control = light_controller.can_control_lights()
 
     if not can_control:
-
         st.info(
-            "Du bist mit Leseberechtigung angemeldet. "
             "Du kannst die Lichtzustände ansehen, "
             "aber nicht verändern."
         )
@@ -56,20 +53,12 @@ def show_lighting_controls(
 
     lights = light_controller.get_all_lights()
 
-    # --------------------------------------------------
-    # Sammelsteuerung aller Lichtzonen
-    # --------------------------------------------------
-
+    # Sammelsteuerung
     st.subheader("Gesamte Beleuchtung")
 
-    st.caption(
-        "Die Sammelsteuerung sendet einzelne Befehle "
-        "an alle vier Lichtzonen."
-    )
+    col1, col2 = st.columns(2)
 
-    col_all_on, col_all_off = st.columns(2)
-
-    with col_all_on:
+    with col1:
 
         if st.button(
             "Alle einschalten",
@@ -81,14 +70,16 @@ def show_lighting_controls(
             success = light_controller.turn_on("alle")
 
             if success:
-                st.toast("Alle Lichtzonen eingeschaltet.")
+                st.toast(
+                    "Einschaltbefehle wurden übertragen."
+                )
             else:
                 st.error(
-                    "Nicht alle Lichtzonen konnten "
-                    "eingeschaltet werden."
+                    "Mindestens ein Einschaltbefehl "
+                    "konnte nicht übertragen werden."
                 )
 
-    with col_all_off:
+    with col2:
 
         if st.button(
             "Alle ausschalten",
@@ -100,19 +91,16 @@ def show_lighting_controls(
             success = light_controller.turn_off("alle")
 
             if success:
-                st.toast("Alle Lichtzonen ausgeschaltet.")
+                st.toast(
+                    "Ausschaltbefehle wurden übertragen."
+                )
             else:
                 st.error(
-                    "Nicht alle Lichtzonen konnten "
-                    "ausgeschaltet werden."
+                    "Mindestens ein Ausschaltbefehl "
+                    "konnte nicht übertragen werden."
                 )
 
     st.divider()
-
-    # --------------------------------------------------
-    # Einzelne Lichtzonen
-    # --------------------------------------------------
-
     st.subheader("Lichtzonen")
 
     for light_id, light in lights.items():
@@ -122,26 +110,73 @@ def show_lighting_controls(
             expanded=True
         ):
 
-            enabled = light.get("enabled", False)
-            brightness = light.get("brightness", 100)
-            color = light.get("color", "#FFFFFF")
-            current_effect = light.get("animation")
-
-            st.write(
-                "Status:",
-                "🟢 Eingeschaltet"
-                if enabled
-                else "⚫ Ausgeschaltet"
+            connection_status = light.get(
+                "connection_status",
+                "unbekannt"
             )
 
-            st.caption(
-                f"Aktueller Effekt: "
-                f"{current_effect or 'Keine'}"
+            pending = light.get(
+                "command_pending",
+                False
             )
 
-            col1, col2 = st.columns(2)
+            fresh = light.get(
+                "status_fresh",
+                False
+            )
 
-            with col1:
+            last_device_time = light.get(
+                "last_device_time"
+            )
+
+            if pending:
+
+                st.warning(
+                    "Befehl gesendet. "
+                    "Warte auf Bestätigung durch den ESP32."
+                )
+
+            elif fresh:
+
+                enabled = light.get(
+                    "enabled",
+                    False
+                )
+
+                st.success(
+                    "Bestätigter Zustand: "
+                    + (
+                        "Eingeschaltet"
+                        if enabled
+                        else "Ausgeschaltet"
+                    )
+                )
+
+            elif connection_status == "veraltet":
+
+                st.warning(
+                    "Der letzte gemeldete Lichtzustand "
+                    "ist veraltet."
+                )
+
+            else:
+
+                st.info(
+                    "Noch kein aktueller Lichtzustand "
+                    "vom ESP32 empfangen."
+                )
+
+            if last_device_time is not None:
+
+                st.caption(
+                    "Letzte Gerätemeldung: "
+                    f"{last_device_time.astimezone().strftime('%d.%m.%Y %H:%M:%S')}"
+                )
+
+            # Ein/Aus
+            col_on, col_off = st.columns(2)
+
+            with col_on:
 
                 if st.button(
                     "Einschalten",
@@ -156,14 +191,14 @@ def show_lighting_controls(
 
                     if success:
                         st.toast(
-                            f"{light['name']} eingeschaltet."
+                            "Einschaltbefehl übertragen."
                         )
                     else:
                         st.error(
-                            "Einschalten fehlgeschlagen."
+                            "Einschaltbefehl fehlgeschlagen."
                         )
 
-            with col2:
+            with col_off:
 
                 if st.button(
                     "Ausschalten",
@@ -178,23 +213,23 @@ def show_lighting_controls(
 
                     if success:
                         st.toast(
-                            f"{light['name']} ausgeschaltet."
+                            "Ausschaltbefehl übertragen."
                         )
                     else:
                         st.error(
-                            "Ausschalten fehlgeschlagen."
+                            "Ausschaltbefehl fehlgeschlagen."
                         )
 
             st.divider()
 
             # Helligkeit
-            st.subheader("Helligkeit")
-
             brightness = st.slider(
                 "Helligkeit in %",
                 min_value=0,
                 max_value=100,
-                value=int(brightness),
+                value=int(
+                    light.get("brightness", 100)
+                ),
                 key=f"brightness_{light_id}",
                 disabled=not can_control
             )
@@ -213,22 +248,22 @@ def show_lighting_controls(
 
                 if success:
                     st.toast(
-                        f"Helligkeit auf {brightness} % gesetzt."
+                        "Helligkeitsbefehl übertragen."
                     )
                 else:
                     st.error(
-                        "Helligkeit konnte nicht "
-                        "übertragen werden."
+                        "Helligkeitsbefehl fehlgeschlagen."
                     )
 
             st.divider()
 
-            # Farbsteuerung
-            st.subheader("Farbsteuerung")
-
+            # Farbe
             color = st.color_picker(
-                "LED-Farbe auswählen",
-                value=color,
+                "LED-Farbe",
+                value=light.get(
+                    "color",
+                    "#FFFFFF"
+                ),
                 key=f"color_{light_id}",
                 disabled=not can_control
             )
@@ -247,23 +282,19 @@ def show_lighting_controls(
 
                 if success:
                     st.toast(
-                        f"Farbe {color.upper()} übertragen."
+                        "Farbbefehl übertragen."
                     )
                 else:
                     st.error(
-                        "Farbe konnte nicht übertragen werden."
+                        "Farbbefehl fehlgeschlagen."
                     )
 
             st.divider()
 
             # Animationen
-            st.subheader("Lichtanimationen")
-
-            effect_key = (
-                str(current_effect).lower()
-                if current_effect
-                else "statisch"
-            )
+            effect_key = str(
+                light.get("animation") or "statisch"
+            ).lower()
 
             selected_effect = EFFECT_MAPPING.get(
                 effect_key,
@@ -271,7 +302,7 @@ def show_lighting_controls(
             )
 
             animation = st.selectbox(
-                "Animation auswählen",
+                "Lichtanimation",
                 ANIMATIONS,
                 index=ANIMATIONS.index(
                     selected_effect
@@ -294,17 +325,14 @@ def show_lighting_controls(
 
                 if success:
                     st.toast(
-                        f"Animation '{animation}' übertragen."
+                        "Animationsbefehl übertragen."
                     )
                 else:
                     st.error(
-                        "Animation konnte nicht "
-                        "übertragen werden."
+                        "Animationsbefehl fehlgeschlagen."
                     )
 
-            st.divider()
-
             st.caption(
-                "Die LED-Zustände werden über MQTT "
-                "empfangen und regelmäßig aktualisiert."
+                "Die Anzeige unterscheidet zwischen "
+                "MQTT-Befehl und bestätigtem Gerätezustand."
             )
