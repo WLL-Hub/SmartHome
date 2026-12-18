@@ -194,12 +194,24 @@ class LightController:
         if effect == "keine":
             effect = "statisch"
 
+        # Bei "Aus" sendet der LEDController
+        # nur {"an": false, "quelle": "app"}.
+        if effect == "aus":
+
+            command = {
+                "an": False
+            }
+
+        else:
+
+            command = {
+                "an": True,
+                "effekt": effect
+            }
+
         return self._execute_command(
             light_id,
-            {
-                "an": effect != "aus",
-                "effekt": effect
-            },
+            command,
             lambda zone: self.lighting_service.set_animation(
                 zone,
                 animation
