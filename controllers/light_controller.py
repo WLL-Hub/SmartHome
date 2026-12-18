@@ -22,6 +22,7 @@ class LightController:
         self.user_context = user_context or {}
 
     def set_user_context(self, user_id=None, role=None):
+
         self.user_context = {
             "user_id": user_id,
             "role": role
@@ -37,6 +38,62 @@ class LightController:
             and self.user_context.get("role") in self.ALLOWED_ROLES
         )
 
+    def _get_zones(self, light_id):
+
+        zones = list(
+            self.lighting_service.LIGHT_ZONES.keys()
+        )
+
+        if light_id == "alle":
+            return zones
+
+        if light_id not in zones:
+            raise ValueError(
+                f"Unbekannte Lichtzone: {light_id}"
+            )
+
+        return [light_id]
+
+    def _log_command(
+        self,
+        zone,
+        command
+    ):
+
+        if not Config.DB_ENABLED or self.database is None:
+            return
+
+        user_id = self.user_context.get("user_id")
+
+        if user_id is None:
+            return
+
+        topic = f"haus/licht/{zone}/set"
+
+        payload = json.dumps(
+            {
+                **command,
+                "quelle": "app"
+            },
+            ensure_ascii=False
+        )
+
+        try:
+
+            self.database.log_switch_command(
+                user_id,
+                topic,
+                payload
+            )
+
+        except Exception:
+
+            logger.exception(
+                "Schaltbefehl für %s konnte "
+                "nicht protokolliert werden.",
+                zone
+            )
+
     def _execute_command(
         self,
         light_id,
@@ -45,60 +102,52 @@ class LightController:
     ):
 
         if not self.can_control_lights():
+
             logger.warning(
                 "Keine Berechtigung zur Lichtsteuerung."
             )
+
             return False
 
-        result = action()
+        zones = self._get_zones(light_id)
 
-        if result is False:
-            return False
+        if light_id == "alle":
 
-        if Config.DB_ENABLED and self.database is not None:
+            success = True
 
-            try:
+            for zone in zones:
 
-                zone = self.lighting_service.led_controller.mqtt.LED_ZONES.get(
-                    light_id
-                )
+                result = action(zone)
 
-                if zone is None:
-                    logger.warning(
-                        "Unbekannte Lichtzone: %s",
-                        light_id
+                if result:
+                    self._log_command(
+                        zone,
+                        command
                     )
-                    return result
+                else:
+                    success = False
 
-                topic = f"haus/licht/{zone}/set"
+            return success
 
-                payload = json.dumps({
-                    **command,
-                    "quelle": "app"
-                })
+        zone = zones[0]
 
-                self.database.log_switch_command(
-                    self.user_context["user_id"],
-                    topic,
-                    payload
-                )
+        result = action(zone)
 
-            except Exception:
+        if result:
+            self._log_command(
+                zone,
+                command
+            )
 
-                logger.exception(
-                    "Schaltbefehl konnte nicht "
-                    "protokolliert werden."
-                )
-
-        return result
+        return bool(result)
 
     def turn_on(self, light_id):
 
         return self._execute_command(
             light_id,
             {"an": True},
-            lambda: self.lighting_service.turn_on_light(
-                light_id
+            lambda zone: self.lighting_service.turn_on_light(
+                zone
             )
         )
 
@@ -107,8 +156,8 @@ class LightController:
         return self._execute_command(
             light_id,
             {"an": False},
-            lambda: self.lighting_service.turn_off_light(
-                light_id
+            lambda zone: self.lighting_service.turn_off_light(
+                zone
             )
         )
 
@@ -121,8 +170,8 @@ class LightController:
                 "farbe": color.upper(),
                 "effekt": "statisch"
             },
-            lambda: self.lighting_service.set_color(
-                light_id,
+            lambda zone: self.lighting_service.set_color(
+                zone,
                 color
             )
         )
@@ -132,8 +181,8 @@ class LightController:
         return self._execute_command(
             light_id,
             {"helligkeit": value},
-            lambda: self.lighting_service.set_brightness(
-                light_id,
+            lambda zone: self.lighting_service.set_brightness(
+                zone,
                 value
             )
         )
@@ -151,16 +200,18 @@ class LightController:
                 "an": effect != "aus",
                 "effekt": effect
             },
-            lambda: self.lighting_service.set_animation(
-                light_id,
+            lambda zone: self.lighting_service.set_animation(
+                zone,
                 animation
             )
         )
 
     def get_status(self, light_id):
+
         return self.lighting_service.get_light_status(
             light_id
         )
 
     def get_all_lights(self):
+
         return self.lighting_service.get_all_lights()
