@@ -4,6 +4,8 @@ import re
 import threading
 import time
 
+from datetime import datetime, timezone
+
 import paho.mqtt.client as mqtt
 
 from config import Config
@@ -13,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 
 class SmartHomeMQTT:
+
+    STATUS_MAX_AGE_SECONDS = 120
 
     SENSOR_TOPICS = {
         "haus/sensor/temp01": "temperature",
@@ -31,7 +35,6 @@ class SmartHomeMQTT:
     CAMERA_BLITZ_TOPIC = "haus/kamera/kamera01/blitz/set"
     CAMERA_ALARM_TOPIC = "haus/alarm/annaeherung"
 
-    # Lichtzonen gemäß Norm v0.4
     LED_ZONES = {
         "schlafzimmer": "schlafzimmer",
         "wohnkueche": "wohnkueche",
@@ -56,7 +59,6 @@ class SmartHomeMQTT:
 
     LED_TELEMETRY_TOPIC = "haus/telemetrie/esp-licht"
 
-    # Zusätzliche Themen gemäß Norm v0.4
     DOOR_STATE_TOPIC = "haus/tuer/tuer01/state"
     WINDOW_STATE_TOPIC = "haus/fenster/fenster01/state"
     DOORBELL_EVENT_TOPIC = "haus/klingel/klingel01/ereignis"
@@ -90,9 +92,10 @@ class SmartHomeMQTT:
         self.doorbell_last_event = None
         self.speaker_state = {}
 
-        self.connected = False
+        self.status_metadata = {}
+        self.pending_commands = {}
 
-        # MQTT-Callbacks laufen in einem Hintergrundthread.
+        self.connected = False
         self._lock = threading.RLock()
 
         self.client = mqtt.Client(
@@ -103,9 +106,119 @@ class SmartHomeMQTT:
         self.client.on_disconnect = self.on_disconnect
         self.client.on_message = self.on_message
 
+    @staticmethod
+    def _parse_device_time(value):
+
+        if not value:
+            return None
+
+        try:
+            timestamp = datetime.fromisoformat(
+                str(value).replace("Z", "+00:00")
+            )
+
+            if timestamp.tzinfo is None:
+                return None
+
+            return timestamp.astimezone(timezone.utc)
+
+        except (ValueError, TypeError):
+            return None
+
+    def _record_status(self, topic, data, retained):
+
+        received_at = datetime.now(timezone.utc)
+
+        device_time = self._parse_device_time(
+            data.get("zeit")
+        )
+
+        self.status_metadata[topic] = {
+            "received_at": received_at,
+            "device_time": device_time,
+            "retained": bool(retained)
+        }
+
+        pending = self.pending_commands.get(topic)
+
+        if pending is not None:
+
+            # Nur eine neue, nicht-retained Statusmeldung
+            # kann einen ausstehenden Befehl bestätigen.
+            if (
+                not retained
+                and device_time is not None
+                and device_time >= pending["sent_at"]
+            ):
+                self.pending_commands.pop(topic, None)
+
+    def _mark_command_pending(self, state_topic):
+
+        with self._lock:
+
+            self.pending_commands[state_topic] = {
+                "sent_at": datetime.now(timezone.utc)
+            }
+
+    def get_status_info(self, topic):
+
+        with self._lock:
+
+            metadata = self.status_metadata.get(
+                topic
+            )
+
+            pending = self.pending_commands.get(
+                topic
+            )
+
+            if metadata is None:
+
+                return {
+                    "status": "unbekannt",
+                    "fresh": False,
+                    "pending": pending is not None,
+                    "retained": None,
+                    "received_at": None,
+                    "device_time": None
+                }
+
+            device_time = metadata.get("device_time")
+
+            fresh = False
+
+            if device_time is not None:
+
+                age = (
+                    datetime.now(timezone.utc) - device_time
+                ).total_seconds()
+
+                fresh = (
+                    0 <= age <= self.STATUS_MAX_AGE_SECONDS
+                )
+
+            if pending is not None:
+                status = "wartet"
+
+            elif fresh:
+                status = "bestaetigt"
+
+            else:
+                status = "veraltet"
+
+            return {
+                "status": status,
+                "fresh": fresh,
+                "pending": pending is not None,
+                "retained": metadata.get("retained"),
+                "received_at": metadata.get("received_at"),
+                "device_time": device_time
+            }
+
     def connect(self):
 
         if Config.MQTT_USER:
+
             self.client.username_pw_set(
                 Config.MQTT_USER,
                 Config.MQTT_PASSWORD
@@ -130,6 +243,7 @@ class SmartHomeMQTT:
     ):
 
         if reason_code.is_failure:
+
             with self._lock:
                 self.connected = False
 
@@ -137,6 +251,7 @@ class SmartHomeMQTT:
                 "MQTT-Verbindung fehlgeschlagen: %s",
                 reason_code
             )
+
             return
 
         with self._lock:
@@ -159,7 +274,7 @@ class SmartHomeMQTT:
             client.subscribe(topic, qos=1)
 
         logger.info(
-            "MQTT verbunden. Topics gemäß Norm v0.4 abonniert."
+            "MQTT verbunden. Norm-v0.4-Topics abonniert."
         )
 
     def on_disconnect(
@@ -203,14 +318,15 @@ class SmartHomeMQTT:
     ):
 
         try:
+
             value = msg.payload.decode("utf-8")
 
-            # Sensordaten
             if msg.topic in self.SENSOR_TOPICS:
 
                 sensor_type = self.SENSOR_TOPICS[msg.topic]
 
                 if value.strip().startswith("{"):
+
                     data = json.loads(value)
 
                     if not isinstance(data, dict):
@@ -242,7 +358,6 @@ class SmartHomeMQTT:
                         parsed_value = bool(int(sensor_value))
 
                     else:
-                        # Kompatibilität mit alten analogen Regenwerten
                         parsed_value = int(sensor_value) < 2000
 
                 elif sensor_type in ("air_quality", "co2"):
@@ -259,8 +374,16 @@ class SmartHomeMQTT:
                 data = json.loads(value)
 
                 if isinstance(data, dict):
+
                     with self._lock:
+
                         self.camera_state.update(data)
+
+                        self._record_status(
+                            msg.topic,
+                            data,
+                            msg.retain
+                        )
 
             elif msg.topic == self.CAMERA_TELEMETRY_TOPIC:
 
@@ -283,10 +406,18 @@ class SmartHomeMQTT:
                 data = json.loads(value)
 
                 if isinstance(data, dict):
+
                     zone = self.LED_STATE_TOPICS[msg.topic]
 
                     with self._lock:
+
                         self.led_states[zone] = data
+
+                        self._record_status(
+                            msg.topic,
+                            data,
+                            msg.retain
+                        )
 
             elif msg.topic == self.LED_TELEMETRY_TOPIC:
 
@@ -303,6 +434,11 @@ class SmartHomeMQTT:
                 if isinstance(data, dict):
                     with self._lock:
                         self.door_state = data
+                        self._record_status(
+                            msg.topic,
+                            data,
+                            msg.retain
+                        )
 
             elif msg.topic == self.WINDOW_STATE_TOPIC:
 
@@ -311,6 +447,11 @@ class SmartHomeMQTT:
                 if isinstance(data, dict):
                     with self._lock:
                         self.window_state = data
+                        self._record_status(
+                            msg.topic,
+                            data,
+                            msg.retain
+                        )
 
             elif msg.topic == self.DOORBELL_EVENT_TOPIC:
 
@@ -327,8 +468,14 @@ class SmartHomeMQTT:
                 if isinstance(data, dict):
                     with self._lock:
                         self.speaker_state = data
+                        self._record_status(
+                            msg.topic,
+                            data,
+                            msg.retain
+                        )
 
         except (ValueError, TypeError, UnicodeDecodeError) as error:
+
             logger.warning(
                 "Ungültige MQTT-Nachricht auf %s: %s",
                 msg.topic,
@@ -341,9 +488,11 @@ class SmartHomeMQTT:
             connected = self.connected
 
         if not connected:
+
             logger.warning(
                 "MQTT nicht verbunden. Befehl nicht gesendet."
             )
+
             return False
 
         result = self.client.publish(
@@ -405,7 +554,6 @@ class SmartHomeMQTT:
 
             payload["effekt"] = effect
 
-        # Sammelzone wird als vier einzelne Befehle gesendet.
         zones = (
             list(self.LED_ZONES)
             if zone == "alle"
@@ -424,12 +572,15 @@ class SmartHomeMQTT:
                 qos=1
             )
 
+            if sent:
+                self._mark_command_pending(
+                    f"haus/licht/{current_zone}/state"
+                )
+
             success = sent and success
 
         return success
 
-    # Legacy-Methode bleibt vorhanden,
-    # verwendet aber keine alten Klartextbefehle mehr.
     def publish_led(self, command):
 
         logger.warning(
@@ -469,11 +620,18 @@ class SmartHomeMQTT:
             "quelle": "app"
         })
 
-        return self.publish(
+        success = self.publish(
             self.CAMERA_COMMAND_TOPIC,
             payload,
             qos=1
         )
+
+        if success:
+            self._mark_command_pending(
+                self.CAMERA_STATE_TOPIC
+            )
+
+        return success
 
     def set_camera_blitz(self, enabled):
 
@@ -482,11 +640,18 @@ class SmartHomeMQTT:
             "quelle": "app"
         })
 
-        return self.publish(
+        success = self.publish(
             self.CAMERA_COMMAND_TOPIC,
             payload,
             qos=1
         )
+
+        if success:
+            self._mark_command_pending(
+                self.CAMERA_STATE_TOPIC
+            )
+
+        return success
 
     def trigger_camera_alarm(self):
 
@@ -514,6 +679,7 @@ class SmartHomeMQTT:
     def get_camera_last_event(self):
 
         with self._lock:
+
             if self.camera_last_event is None:
                 return None
 
@@ -532,6 +698,7 @@ class SmartHomeMQTT:
     def get_doorbell_last_event(self):
 
         with self._lock:
+
             if self.doorbell_last_event is None:
                 return None
 
