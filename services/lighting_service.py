@@ -10,7 +10,6 @@ logger = logging.getLogger(__name__)
 
 class LightingService:
 
-    # Lichtzonen gemäß Smarthome-Norm v0.4
     LIGHT_ZONES = {
         "schlafzimmer": ("L001", "Schlafzimmer"),
         "wohnkueche": ("L002", "Wohnküche"),
@@ -38,6 +37,14 @@ class LightingService:
             )
 
         return self.lights[light_id]
+
+    def _get_status_info(self, light_id):
+
+        mqtt_client = self.led_controller.mqtt
+
+        topic = f"haus/licht/{light_id}/state"
+
+        return mqtt_client.get_status_info(topic)
 
     def _execute_for_zone(
         self,
@@ -173,54 +180,71 @@ class LightingService:
 
         light = self._get_light(light_id)
 
-        mqtt_state = self.led_controller.get_state(
+        status_info = self._get_status_info(
             light_id
         )
 
-        if not mqtt_state:
-            return light.get_status()
-
-        enabled = mqtt_state.get("an")
-
-        if enabled is True:
-            light.turn_on()
-
-        elif enabled is False:
-            light.turn_off()
-
-        color = mqtt_state.get("farbe")
-
-        if isinstance(color, str):
-
-            try:
-                light.set_color(color)
-
-            except ValueError:
-                logger.warning(
-                    "Ungültige MQTT-Farbe für %s: %s",
-                    light_id,
-                    color
-                )
-
-        brightness = mqtt_state.get("helligkeit")
-
-        if isinstance(brightness, int) and not isinstance(
-            brightness, bool
+        # Nur aktuelle, bestätigte MQTT-Meldungen
+        # dürfen das lokale Light-Model überschreiben.
+        if (
+            status_info["fresh"]
+            and not status_info["pending"]
         ):
-            if 0 <= brightness <= 100:
-                light.set_brightness(brightness)
 
-        effect = mqtt_state.get("effekt")
+            mqtt_state = self.led_controller.get_state(
+                light_id
+            )
 
-        if isinstance(effect, str):
-            light.set_animation(effect)
+            enabled = mqtt_state.get("an")
 
-        return light.get_status()
+            if enabled is True:
+                light.turn_on()
+
+            elif enabled is False:
+                light.turn_off()
+
+            color = mqtt_state.get("farbe")
+
+            if isinstance(color, str):
+
+                try:
+                    light.set_color(color)
+
+                except ValueError:
+                    logger.warning(
+                        "Ungültige MQTT-Farbe für %s: %s",
+                        light_id,
+                        color
+                    )
+
+            brightness = mqtt_state.get("helligkeit")
+
+            if isinstance(brightness, int) and not isinstance(
+                brightness, bool
+            ):
+                if 0 <= brightness <= 100:
+                    light.set_brightness(brightness)
+
+            effect = mqtt_state.get("effekt")
+
+            if isinstance(effect, str):
+                light.set_animation(effect)
+
+        status = light.get_status()
+
+        # Zusätzliche Informationen für die Oberfläche
+        status["connection_status"] = status_info["status"]
+        status["status_fresh"] = status_info["fresh"]
+        status["command_pending"] = status_info["pending"]
+        status["status_retained"] = status_info["retained"]
+        status["last_received"] = status_info["received_at"]
+        status["last_device_time"] = status_info["device_time"]
+
+        return status
 
     def get_light_status(self, light_id):
 
         if light_id == "alle":
-
             return self.get_all_lights()
 
         return self.sync_light_state(light_id)
