@@ -1,15 +1,14 @@
 import streamlit as st
 
 
+# Animationen gemäß Smarthome-Norm v0.4
 ANIMATIONS = [
     "Keine",
     "Pulsieren",
     "Lauflicht",
     "Farbverlauf",
     "Regenbogen",
-    "Weihnachten",
-    "Blinken",
-    "Automatik",
+    "Musik",
     "Aus"
 ]
 
@@ -19,9 +18,7 @@ EFFECT_MAPPING = {
     "lauflicht": "Lauflicht",
     "farbverlauf": "Farbverlauf",
     "regenbogen": "Regenbogen",
-    "weihnachten": "Weihnachten",
-    "blinken": "Blinken",
-    "automatik": "Automatik",
+    "musik": "Musik",
     "aus": "Aus"
 }
 
@@ -31,8 +28,8 @@ def show_lighting(light_controller):
     st.title("💡 Lichtsteuerung")
 
     st.caption(
-        "Steuerung der SK6812-RGBW-Beleuchtung "
-        "über ESP32 und MQTT."
+        "Steuerung der vier SK6812-RGBW-Lichtzonen "
+        "über ESP32 und MQTT gemäß Smarthome-Norm v0.4."
     )
 
     can_control = light_controller.can_control_lights()
@@ -40,7 +37,7 @@ def show_lighting(light_controller):
     if not can_control:
 
         st.info(
-            "Du bist als Gast angemeldet. "
+            "Du bist mit Leseberechtigung angemeldet. "
             "Du kannst die Lichtzustände ansehen, "
             "aber nicht verändern."
         )
@@ -58,6 +55,65 @@ def show_lighting_controls(
 ):
 
     lights = light_controller.get_all_lights()
+
+    # --------------------------------------------------
+    # Sammelsteuerung aller Lichtzonen
+    # --------------------------------------------------
+
+    st.subheader("Gesamte Beleuchtung")
+
+    st.caption(
+        "Die Sammelsteuerung sendet einzelne Befehle "
+        "an alle vier Lichtzonen."
+    )
+
+    col_all_on, col_all_off = st.columns(2)
+
+    with col_all_on:
+
+        if st.button(
+            "Alle einschalten",
+            key="all_lights_on",
+            use_container_width=True,
+            disabled=not can_control
+        ):
+
+            success = light_controller.turn_on("alle")
+
+            if success:
+                st.toast("Alle Lichtzonen eingeschaltet.")
+            else:
+                st.error(
+                    "Nicht alle Lichtzonen konnten "
+                    "eingeschaltet werden."
+                )
+
+    with col_all_off:
+
+        if st.button(
+            "Alle ausschalten",
+            key="all_lights_off",
+            use_container_width=True,
+            disabled=not can_control
+        ):
+
+            success = light_controller.turn_off("alle")
+
+            if success:
+                st.toast("Alle Lichtzonen ausgeschaltet.")
+            else:
+                st.error(
+                    "Nicht alle Lichtzonen konnten "
+                    "ausgeschaltet werden."
+                )
+
+    st.divider()
+
+    # --------------------------------------------------
+    # Einzelne Lichtzonen
+    # --------------------------------------------------
+
+    st.subheader("Lichtzonen")
 
     for light_id, light in lights.items():
 
@@ -94,11 +150,18 @@ def show_lighting_controls(
                     disabled=not can_control
                 ):
 
-                    light_controller.turn_on(light_id)
-
-                    st.toast(
-                        f"{light['name']} eingeschaltet."
+                    success = light_controller.turn_on(
+                        light_id
                     )
+
+                    if success:
+                        st.toast(
+                            f"{light['name']} eingeschaltet."
+                        )
+                    else:
+                        st.error(
+                            "Einschalten fehlgeschlagen."
+                        )
 
             with col2:
 
@@ -109,14 +172,22 @@ def show_lighting_controls(
                     disabled=not can_control
                 ):
 
-                    light_controller.turn_off(light_id)
-
-                    st.toast(
-                        f"{light['name']} ausgeschaltet."
+                    success = light_controller.turn_off(
+                        light_id
                     )
+
+                    if success:
+                        st.toast(
+                            f"{light['name']} ausgeschaltet."
+                        )
+                    else:
+                        st.error(
+                            "Ausschalten fehlgeschlagen."
+                        )
 
             st.divider()
 
+            # Helligkeit
             st.subheader("Helligkeit")
 
             brightness = st.slider(
@@ -141,14 +212,10 @@ def show_lighting_controls(
                 )
 
                 if success:
-
                     st.toast(
-                        f"Helligkeit auf "
-                        f"{brightness} % gesetzt."
+                        f"Helligkeit auf {brightness} % gesetzt."
                     )
-
                 else:
-
                     st.error(
                         "Helligkeit konnte nicht "
                         "übertragen werden."
@@ -156,6 +223,7 @@ def show_lighting_controls(
 
             st.divider()
 
+            # Farbsteuerung
             st.subheader("Farbsteuerung")
 
             color = st.color_picker(
@@ -178,21 +246,17 @@ def show_lighting_controls(
                 )
 
                 if success:
-
                     st.toast(
-                        f"Farbe {color.upper()} "
-                        f"übertragen."
+                        f"Farbe {color.upper()} übertragen."
                     )
-
                 else:
-
                     st.error(
-                        "Farbe konnte nicht "
-                        "übertragen werden."
+                        "Farbe konnte nicht übertragen werden."
                     )
 
             st.divider()
 
+            # Animationen
             st.subheader("Lichtanimationen")
 
             effect_key = (
@@ -229,14 +293,10 @@ def show_lighting_controls(
                 )
 
                 if success:
-
                     st.toast(
-                        f"Animation '{animation}' "
-                        f"übertragen."
+                        f"Animation '{animation}' übertragen."
                     )
-
                 else:
-
                     st.error(
                         "Animation konnte nicht "
                         "übertragen werden."
@@ -245,7 +305,6 @@ def show_lighting_controls(
             st.divider()
 
             st.caption(
-                "Die tatsächlichen LED-Zustände "
-                "werden über MQTT empfangen und "
-                "regelmäßig aktualisiert."
+                "Die LED-Zustände werden über MQTT "
+                "empfangen und regelmäßig aktualisiert."
             )
