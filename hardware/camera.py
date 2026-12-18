@@ -22,47 +22,68 @@ class CameraHardware:
         if not self.initialized:
             self.initialize()
 
-        self.streaming = True
+        if not self.mqtt:
+            return False
 
-        if self.mqtt:
-            return self.mqtt.set_camera_mode("live")
+        success = self.mqtt.set_camera_mode("live")
 
-        return False
+        if success:
+            self.streaming = True
+
+        return success
 
     def stop_stream(self):
-        self.streaming = False
+        if not self.mqtt:
+            return False
 
-        if self.mqtt:
-            return self.mqtt.set_camera_mode("aus")
+        success = self.mqtt.set_camera_mode("aus")
 
-        return False
+        if success:
+            self.streaming = False
+
+        return success
 
     def set_auto_mode(self):
         if not self.initialized:
             self.initialize()
 
-        if self.mqtt:
-            return self.mqtt.set_camera_mode("auto")
+        if not self.mqtt:
+            return False
 
-        return False
+        return self.mqtt.set_camera_mode("auto")
 
     def set_blitz(self, enabled):
-        if self.mqtt:
-            return self.mqtt.set_camera_blitz(enabled)
+        if not self.mqtt:
+            return False
 
-        return False
+        return self.mqtt.set_camera_blitz(enabled)
 
     def trigger_alarm(self):
-        if self.mqtt:
-            return self.mqtt.trigger_camera_alarm()
+        if not self.mqtt:
+            return False
 
-        return False
+        return self.mqtt.trigger_camera_alarm()
 
     def get_camera_state(self):
         if self.mqtt:
             return self.mqtt.get_camera_state()
 
         return {}
+
+    def get_camera_status_info(self):
+        if self.mqtt:
+            return self.mqtt.get_status_info(
+                self.mqtt.CAMERA_STATE_TOPIC
+            )
+
+        return {
+            "status": "unbekannt",
+            "fresh": False,
+            "pending": False,
+            "retained": None,
+            "received_at": None,
+            "device_time": None
+        }
 
     def get_camera_telemetry(self):
         if self.mqtt:
